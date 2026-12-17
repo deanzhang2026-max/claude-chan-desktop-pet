@@ -5,7 +5,9 @@
 
 <p align="center"><img src="docs/preview.png" width="420" alt="Claude娘桌宠"></p>
 
-演示视频：[B站](https://www.bilibili.com/video/BV17enb6NE1y/) · [YouTube](https://youtu.be/k30HEh84SPA)
+v0.2 介绍：[B站](https://www.bilibili.com/video/BV1jcmozdETh/) · [YouTube Shorts](https://youtube.com/shorts/GrPtcFX_oAY)
+
+v0.1 旧版演示：[B站](https://www.bilibili.com/video/BV17enb6NE1y/) · [YouTube](https://youtu.be/k30HEh84SPA)
 · 实机演示（竖屏）：[B站](https://www.bilibili.com/video/BV1E6nY62EUL/) · [YouTube Shorts](https://youtube.com/shorts/k4rpz727DPk)
 
 一个坐在书桌后看书的 Claude娘桌宠，和 [Claude Code](https://docs.anthropic.com/en/docs/claude-code) 联动：
