@@ -20,7 +20,7 @@ const fs = require('fs');
 const os = require('os');
 const http = require('http');
 
-const W = 380;
+const W = 540;   // 画师稿是横构图（2001x1673），540 宽时人物高 451，上面留给气泡
 const H = 600;
 const MARGIN = 24;
 
@@ -257,6 +257,8 @@ function createWindow(port) {
     syncUiScale();
     lastRaw = '';          // 重新载入后强制重发
     setTimeout(pushState, 400);
+    // 兜底：透明窗口隐藏时 ready-to-show 有时不触发，桌宠就一直看不见
+    setTimeout(() => { if (win && !win.isDestroyed() && !win.isVisible()) win.show(); }, 800);
   });
 }
 

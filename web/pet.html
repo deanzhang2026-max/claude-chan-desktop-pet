@@ -21,7 +21,7 @@
   #bubble {
     position: absolute; left: 50%; top: calc(8px * var(--k)); transform: translateX(-50%) scale(var(--k));
     transform-origin: 50% 0;
-    min-width: 170px; max-width: calc(100% * var(--z) - 16px); box-sizing: border-box;
+    min-width: 170px; max-width: min(360px, calc(100% * var(--z) - 16px)); box-sizing: border-box;
     padding: 10px 14px 10px; border-radius: 16px;
     background: rgba(255,250,246,0.96);
     border: 1px solid rgba(240,220,208,0.95);
@@ -115,6 +115,7 @@
 <script src="model-config.js"></script>
 <script src="sprite.js"></script>
 <script src="rig-driver.js"></script>
+<script src="puppet.js"></script>
 <script>
 (function () {
   'use strict';
@@ -138,7 +139,7 @@
   var BUSY = { thinking:1, working:1, reading:1, writing:1, running:1, searching:1,
                delegating:1, planning:1, proud:1, struggling:1 };
   var LONGTASK_TURN_MS  = 90 * 1000;   // 这一轮已经超过 90 秒
-  var LONGTASK_QUIET_MS = 20 * 1000;   // 并且 20 秒没有新事件 → 打瞌睡
+  var LONGTASK_QUIET_MS = 60 * 1000;   // 并且这一步 60 秒没有新事件 → 打瞌睡
   var STALE_MS          = 10 * 60 * 1000; // 忙碌中 10 分钟没动静 → 判定中断
 
   // ==================================================================
@@ -509,10 +510,11 @@
   // ---- 事件流 + watchdog --------------------------------------------
   // hook 每写一次状态文件都会带上 ts（事件时间）和 turnStart（本轮开始时间）。
   // 桌宠在此之上补两种 hooks 报不出来的状态：
-  //   longtask    —— 这一轮超过 90 秒、且 20 秒没有新事件：她趴在书上打瞌睡；
+  //   longtask    —— 这一轮超过 90 秒、且当前这一步 60 秒没有新事件：她打瞌睡，气泡报这一步的时长；
   //   interrupted —— 忙碌中 10 分钟毫无动静：多半被 Esc 打断了，演一下再回待机。
   // 一有新事件就立刻回到真实状态。
   var feed = { status: 'idle', title: '', bubble: '', progress: 0, ts: 0, turnStart: 0, seenAt: 0 };
+  var longMins = 0;      // 气泡里正显示的分钟数
   var override = null;   // 'longtask' | 'interrupted' | null
 
   function onFeed(s) {
@@ -547,10 +549,10 @@
       return;
     }
     if (feed.turnStart && now - feed.turnStart > LONGTASK_TURN_MS && quiet > LONGTASK_QUIET_MS) {
-      if (override !== 'longtask' && STATE_MAP.longtask) {
-        override = 'longtask';
-        var mins = Math.round((now - feed.turnStart) / 60000);
-        window.updateState(feed.title, '这一步有点久……（已经 ' + (mins < 1 ? '1' : mins) + ' 分钟）', 'longtask', feed.progress);
+      var mins = Math.floor(quiet / 60000);      // 这一步的时长，不是整轮的；每分钟更新一次
+      if ((override !== 'longtask' || mins !== longMins) && STATE_MAP.longtask) {
+        override = 'longtask'; longMins = mins;
+        window.updateState(feed.title, '这一步有点久……（已经 ' + mins + ' 分钟）', 'longtask', feed.progress);
       }
     }
   }
@@ -595,6 +597,7 @@
   // pressing F12) can see exactly which parameters the pet is writing.
   window.__pet = {
     get model() { return model; },
+    get puppet() { return puppet; },
     get status() { return lastStatus; },
     get expr() { return exprNow; },
     get worn() { return worn; },
@@ -694,22 +697,27 @@
       window.updateState(TITLE, CFG.helloText || '我在这儿，开工的时候叫我。', 'idle', 0);
     });
   }
-  var useRig = CFG.rig && window.PetRig && /^https?:$/.test(location.protocol);
-  var useSprite = CFG.sprite && window.PetSprite;
-  if (useRig || useSprite) {
+  // 依次尝试：分层人偶（CFG.puppet，画师稿）→ 2.5D → 立绘
+  var isHttp = /^https?:$/.test(location.protocol);
+  var modes = [];
+  if (CFG.puppet && window.PetPuppet && isHttp) modes.push([window.PetPuppet, CFG.puppet]);
+  if (CFG.rig && window.PetRig && isHttp) modes.push([window.PetRig, CFG.rig]);
+  if (CFG.sprite && window.PetSprite) modes.push([window.PetSprite, CFG.sprite]);
+  if (modes.length) {
     document.getElementById('stage').style.display = 'none';
-    (useRig ? mountPuppet(window.PetRig, CFG.rig).catch(function (err) {
-      if (!useSprite) throw err;
-      console.warn('2.5D 加载失败，退回立绘：', err);
-      return mountPuppet(window.PetSprite, CFG.sprite);
-    }) : mountPuppet(window.PetSprite, CFG.sprite))
+    (function next(i) {
+      return mountPuppet(modes[i][0], modes[i][1]).catch(function (err) {
+        console.warn('角色模式 ' + i + ' 加载失败：', err);
+        if (i + 1 >= modes.length) throw err;
+        return next(i + 1);
+      });
+    })(0)
       .catch(function (err) {
         if (bootEl) bootEl.textContent = '角色加载失败：' + err.message;
         window.updateState(TITLE, '角色加载失败：' + err.message, 'error', 0);
       });
     return;
   }
-
   // ---- pixi / live2d ---------------------------------------------
   var app = new PIXI.Application({
     view: document.getElementById('stage'),

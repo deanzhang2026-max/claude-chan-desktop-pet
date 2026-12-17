@@ -27,6 +27,7 @@ const EVENTS = {
   PostToolUseFailure: '*',
   Notification: null,
   Stop: null,
+  StopFailure: null,      // 额度用完 / 接口报错而停下
   PreCompact: null,
   SessionEnd: null
 };

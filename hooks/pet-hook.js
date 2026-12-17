@@ -10,7 +10,10 @@
 //  hook 的输出会被 Claude Code 当成反馈塞回对话，非 0 退出码还可能挡住工具调用；
 //  桌宠只是旁观者，出任何错都必须悄悄吞掉。
 //
-//  跨调用的计数（连续成功 / 同一工具连续失败 / 本轮开始时间）存在同目录 hook-mem.json。
+//  跨调用的计数（连续成功 / 同一工具连续失败 / 本轮开始时间）按会话分开存在同目录 sessions/<会话 id>.json，
+//  同时开几个 Claude Code 会话时，计时和计数互不干扰；桌宠显示最近有动静的那个。
+//
+//  改这个文件请先改副本、测过再替换：它坏掉时，所有会话的工具调用都可能被拦住。
 // ============================================================
 'use strict';
 
@@ -20,11 +23,15 @@ const os = require('os');
 
 const PET_DIR = path.join(os.homedir(), '.claude', 'pet');
 const STATE_FILE = (process.env.CLAUDE_PET_STATE || '').trim() || path.join(PET_DIR, 'state.json');
-const MEM_FILE = path.join(path.dirname(STATE_FILE), 'hook-mem.json');
+const MEM_DIR = path.join(path.dirname(STATE_FILE), 'sessions');
 const TITLE = 'Claude';
 
 const PROUD_STREAK = 3;     // 连续成功几次算“很顺利”
 const STRUGGLE_FAILS = 2;   // 同一工具连错几次算“不太顺”
+const ALIVE_MS = 10 * 60 * 1000;        // 别的会话多久没动静就不算在忙（和 pet.html 的 STALE_MS 一致）
+const KEEP_MS = 2 * 24 * 3600 * 1000;   // 会话计数文件留两天
+const BUSY = ['thinking', 'working', 'reading', 'writing', 'running', 'searching',
+              'delegating', 'planning', 'proud', 'struggling'];
 
 function finish() { process.exit(0); }
 process.on('uncaughtException', finish);
@@ -39,7 +46,26 @@ function writeAtomic(file, obj) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = file + '.' + process.pid + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(obj), 'utf8');
-  fs.renameSync(tmp, file);
+  // Windows 上目标文件正被桌宠读着时改名会报 EPERM，等几毫秒再试；不重试这次事件就丢了
+  for (let i = 0; i < 10; i++) {
+    try { fs.renameSync(tmp, file); return; } catch (e) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 12); }
+  }
+  try { fs.writeFileSync(file, JSON.stringify(obj), 'utf8'); }
+  finally { try { fs.unlinkSync(tmp); } catch (e) { /* 留着也无妨 */ } }
+}
+
+// 顺手清理：过期的会话计数、改名失败留下的 .tmp。只认桌宠自己的文件名
+function sweep(now) {
+  const drop = (dir, re, keep) => {
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch (e) { return; }
+    names.filter((n) => re.test(n)).forEach((n) => {
+      const p = path.join(dir, n);
+      try { if (now - fs.statSync(p).mtimeMs > keep) fs.unlinkSync(p); } catch (e) { /* 别的会话刚删掉 */ }
+    });
+  };
+  drop(path.dirname(STATE_FILE), /^(state|hook-mem)\.json\.\d+\.tmp$/, 60 * 1000);
+  drop(MEM_DIR, /^[\w-]+\.json(\.\d+\.tmp)?$/, KEEP_MS);
 }
 
 function loadToolMap() {
@@ -95,10 +121,13 @@ function handle(ev) {
   const name = ev.hook_event_name || '';
   const tool = ev.tool_name || '';
   const input = ev.tool_input || {};
-  const mem = readJson(MEM_FILE, {});
+  const sid = String(ev.session_id || '').replace(/[^\w-]/g, '').slice(0, 64) || 'default';
+  const memFile = path.join(MEM_DIR, sid + '.json');
+  const mem = readJson(memFile, {});
   const prev = readJson(STATE_FILE, {});
-  let turnStart = mem.turnStart || prev.turnStart || 0;
-  let status = null, bubble = '', progress = typeof prev.progress === 'number' ? prev.progress : 0;
+  const mine = prev.session === sid;
+  let turnStart = mem.turnStart || 0;
+  let status = null, bubble = '', progress = mine && typeof prev.progress === 'number' ? prev.progress : 0;
 
   switch (name) {
     case 'SessionStart':
@@ -139,6 +168,13 @@ function handle(ev) {
     case 'Stop':
       status = 'done'; bubble = '这一轮完成了'; progress = 1;
       break;
+    case 'StopFailure': {     // 额度用完、接口报错：这时不会有 Stop
+      const why = String(ev.error || '');
+      status = 'interrupted'; progress = 0;
+      bubble = /rate_limit|billing/.test(why) ? '额度用完了，先歇一会儿…'
+        : /overload|server/.test(why) ? '服务器太忙，停下来了' : '出了点错，停下来了';
+      break;
+    }
     case 'PreCompact':
       status = 'working'; bubble = '整理一下记忆…';
       break;
@@ -148,12 +184,17 @@ function handle(ev) {
   }
 
   mem.turnStart = turnStart;
-  try { writeAtomic(MEM_FILE, mem); } catch (e) { /* 计数丢了也无所谓 */ }
+  if (name === 'SessionStart' || name === 'SessionEnd') sweep(now);
+  try { writeAtomic(memFile, mem); } catch (e) { /* 计数丢了也无所谓 */ }
   if (!status) return;   // 普通的成功 PostToolUse：不改状态，只更新计数
 
-  const next = { title: TITLE, bubble, status, progress, tool, ts: now, turnStart };
+  // 别的会话开门 / 关门，不要把正在忙的这个盖成待机
+  if ((name === 'SessionStart' || name === 'SessionEnd') && !mine &&
+      BUSY.includes(prev.status) && now - (prev.ts || 0) < ALIVE_MS) return;
+
+  const next = { title: TITLE, bubble, status, progress, tool, ts: now, turnStart, session: sid };
   // 去重：和上一次完全一样且 2 秒内，就不写（Read 连读同一个文件时不刷屏）
-  if (prev.status === next.status && prev.bubble === next.bubble && prev.tool === next.tool &&
+  if (mine && prev.status === next.status && prev.bubble === next.bubble && prev.tool === next.tool &&
       now - (prev.ts || 0) < 2000) return;
   writeAtomic(STATE_FILE, next);
 }

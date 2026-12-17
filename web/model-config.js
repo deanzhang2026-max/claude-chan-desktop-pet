@@ -122,6 +122,38 @@
   };
 
   // ==================================================================
+  //  分层人偶模式（最优先）：画师手绘分层稿，web/puppet.js 渲染。
+  //  素材 web/puppet/claude/ 由 tools/本地生图/make_puppet.py 从 PSD 导出；字段含义见 puppet.js 开头。
+  // ==================================================================
+  var PUPPET = {
+    dir: 'puppet/claude/',
+    layout: { widthFrac: 1, anchorX: 0.5 },
+    motions: {
+      idle: 'calm', thinking: 'ponder', planning: 'ponder', waiting: 'ask',
+      reading: 'read', writing: 'write', running: 'busy', working: 'busy',
+      searching: 'search', delegating: 'wave', done: 'cheer', proud: 'cheer',
+      error: 'slump', struggling: 'stuck', interrupted: 'slump', longtask: 'doze'
+    },
+    faces: {
+      '闭眼':   { eL: 0, eR: 0 },
+      '半闭眼': { eL: 0.5, eR: 0.5 },
+      '微笑':   { mf: 0.8 },
+      '张嘴a':  { mo: 0.8 },
+      '张嘴o':  { mo: 0.4 },
+      '脸红':   { blush: 1, mf: 0.6 },
+      '星星眼': { fx: 'star', br: 0.6, mf: 0.6 },
+      '爱心眼': { fx: 'heart', blush: 1, mf: 0.8, br: 0.4 },
+      '晕圈眼': { fx: 'spiral', mo: 0.4, br: -0.4 },
+      '开心':   { eL: 0, eR: 0, mf: 0.9, br: 0.4, blush: 0.6 },
+      '困':     { eL: 0.4, eR: 0.4, br: -0.3 },
+      '疑问':   { mo: 0.3, br: 0.6, az: 0.3 },
+      '专注':   {},
+      '沉思':   { br: -0.2 },
+      '为难':   { eL: 0.5, eR: 0.5, br: -0.6 }
+    }
+  };
+
+  // ==================================================================
   //  16 个状态 → 表情 / 动作
   //  动作组还没做（motion 全是 null = 只在 Idle 循环里呼吸）。
   //  绑好 Tap 动作（翻书、写字、托腮……）后在 MOTION_NAME 登记，再把下标填进 motion。
@@ -129,7 +161,7 @@
   // ==================================================================
   var STATE_MAP = {
     idle:        { expr: null,     motion: null, symbol: null, interval: 3.0, wear: [] },
-    thinking:    { expr: '半闭眼', motion: null, symbol: null, interval: 4.0, wear: [] },
+    thinking:    { expr: '沉思', motion: null, symbol: null, interval: 4.0, wear: [] },
     waiting:     { expr: '疑问',   motion: null, symbol: null, interval: 3.6, wear: [] },
     working:     { expr: '专注',   motion: null, symbol: null, interval: 2.4, wear: [] },
     done:        { expr: '开心',   motion: null, symbol: null, interval: 3.6, wear: [] },
@@ -139,7 +171,7 @@
     running:     { expr: '专注',   motion: null, symbol: null, interval: 2.4, wear: [] },
     searching:   { expr: '星星眼', motion: null, symbol: null, interval: 4.0, wear: [] },
     delegating:  { expr: '微笑',   motion: null, symbol: null, interval: 2.6, wear: [] },
-    planning:    { expr: '半闭眼', motion: null, symbol: null, interval: 3.0, wear: [] },
+    planning:    { expr: '沉思', motion: null, symbol: null, interval: 3.0, wear: [] },
     proud:       { expr: '爱心眼', motion: null, symbol: null, interval: 3.6, wear: [] },
     struggling:  { expr: '为难',   motion: null, symbol: null, interval: 4.2, wear: [] },
     interrupted: { expr: '张嘴o',  motion: null, symbol: null, interval: 4.0, wear: [] },
@@ -152,6 +184,7 @@
     accent: ACCENT,
     // 绑定导出的 model3.json 放到 live2d/claude/ 下（相对 web/pet.html）
     path: '../live2d/claude/claude.model3.json',
+    puppet: PUPPET,     // 分层人偶（画师稿，要经 http 打开）；不可用时依次退回 rig、sprite
     rig: RIG,           // 2.5D 模式（要经 http 打开）；不可用时退回下面的立绘
     sprite: SPRITE,     // 立绘模式；rig 和 sprite 都删掉就用 Live2D（path）
     layout: { heightFrac: 0.78, xFrac: 0.5 },
