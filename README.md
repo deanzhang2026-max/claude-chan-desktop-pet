@@ -10,6 +10,8 @@ v0.2 介绍：[B站](https://www.bilibili.com/video/BV1jcmozdETh/) · [YouTube S
 v0.1 旧版演示：[B站](https://www.bilibili.com/video/BV17enb6NE1y/) · [YouTube](https://youtu.be/k30HEh84SPA)
 · 实机演示（竖屏）：[B站](https://www.bilibili.com/video/BV1E6nY62EUL/) · [YouTube Shorts](https://youtube.com/shorts/k4rpz727DPk)
 
+**反馈 / Feedback**：B站 [@TB监护人](https://space.bilibili.com/2075214012) · YouTube [@TB-model](https://www.youtube.com/@TB-model) · [GitHub Issues](../../issues)
+
 一个坐在书桌后看书的 Claude娘桌宠，和 [Claude Code](https://docs.anthropic.com/en/docs/claude-code) 联动：
 Claude Code 读文件、写代码、跑命令、联网搜索的时候，她会换上对应的表情和动作，头上的气泡写着正在做什么。
 
@@ -67,6 +69,16 @@ Claude Code 读文件、写代码、跑命令、联网搜索的时候，她会�
 不会挡住工具调用，也不会往对话里塞内容。
 
 **会联网或上传什么吗？** 不会。桌宠只在本机 127.0.0.1 起一个只读的小服务器给自己的页面用。
+
+## 反馈与联系
+
+遇到问题、有建议，或者想看她做什么新动作，都可以来找我：
+
+- B站：[@TB监护人](https://space.bilibili.com/2075214012)（私信，或在视频下评论）
+- YouTube：[@TB-model](https://www.youtube.com/@TB-model)（comments in English are welcome）
+- GitHub：[提交 Issue](../../issues)
+
+报告问题时，请附上 Windows 版本、桌宠版本，以及 `start-pet.bat debug` 的日志（发之前先去掉里面的个人信息）。
 
 ## 目录
 
